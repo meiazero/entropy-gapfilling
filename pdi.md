@@ -101,13 +101,13 @@ Requer Python 3.12. Usa `uv` como gerenciador de pacotes.
 
 ```bash
 uv sync
-uv run pre-commit install
+git config core.hooksPath .githooks
 ```
 
 Verificacoes de qualidade de codigo:
 
 ```bash
-make check    # verificacao do lock file + pre-commit + deptry
+make check    # verificacao do lock file + ruff + deptry
 make test     # pytest com cobertura
 ```
 

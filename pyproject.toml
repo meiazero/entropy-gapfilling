@@ -62,7 +62,6 @@ dev = [
     "ipython>=9.10.0",
     "pandas-stubs>=3.0.0.260204",
     "pytest>=9.0.2",
-    "pre-commit>=4.5.1",
     "pytest-cov>=7.0.0",
     "ruff>=0.15.2",
     "scipy-stubs==1.17.0.2",

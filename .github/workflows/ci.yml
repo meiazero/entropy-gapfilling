@@ -1,0 +1,51 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.7"
+      # The dev group alone holds ruff at the locked version, without the runtime dependencies.
+      - run: uv run --locked --only-group dev ruff check --no-fix .
+      - run: uv run --locked --only-group dev ruff format --check .
+      # `git grep -I` lists text files only, so the PDF figures are skipped.
+      - name: Check whitespace, syntax, conflicts, and file endings
+        run: |
+          uv tool install pre-commit-hooks==6.0.0
+          export PATH="$(uv tool dir --bin):$PATH"
+          git grep -Ilz '' | xargs -0 trailing-whitespace-fixer
+          git grep -Ilz '' | xargs -0 end-of-file-fixer
+          git grep -Ilz '' | xargs -0 check-merge-conflict --assume-in-merge
+          git ls-files -z '*.json' ':!.vscode/settings.json' | xargs -0 check-json
+          git ls-files -z '*.json' ':!.vscode/settings.json' | xargs -0 pretty-format-json --no-sort-keys
+          git ls-files -z '*.yml' '*.yaml' | xargs -0 check-yaml
+          git ls-files -z '*.toml' | xargs -0 check-toml
+          git ls-files -z | xargs -0 check-case-conflict
+
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.7"
+      - run: uv sync --locked
+      - run: uv run --no-sync deptry src
+      - run: uv run --no-sync pytest -q -m "not slow"

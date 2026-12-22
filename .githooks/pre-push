@@ -1,0 +1,5 @@
+#!/bin/sh
+# Lint and format only; tests and the remaining checks run in CI.
+set -e
+uv run --locked ruff check --no-fix .
+uv run --locked ruff format --check .

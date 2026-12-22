@@ -21,7 +21,7 @@ help: ## Show all available targets
 # =============================================================================
 
 .PHONY: install
-install: ## Install dependencies and pre-commit hooks
+install: ## Install dependencies and git hooks
 	@echo "Installing dependencies"
 
 .PHONY: install-latex
@@ -36,14 +36,15 @@ install-latex: ## Install LaTeX toolchain (XeLaTeX + latexmk)
 		texlive-fontsextra"
 	@echo "macOS (Homebrew): brew install mactex-no-gui latexmk"
 	@uv sync
-	@uv run pre-commit install
+	@git config core.hooksPath .githooks
 
 .PHONY: check
 check: ## Run code quality tools
 	@echo "Checking lock file consistency with 'pyproject.toml'"
 	@uv lock --locked
-	@echo "Linting code: Running pre-commit"
-	@uv run pre-commit run -a
+	@echo "Linting code: Running ruff"
+	@uv run --locked ruff check --no-fix .
+	@uv run --locked ruff format --check .
 	@echo "Checking for obsolete dependencies: Running deptry"
 	@uv run deptry src
 .PHONY: test
