@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -13,24 +14,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  lint:
+  # One job, because GitHub bills each job in whole minutes.
+  check:
+    # Skips the merge of a pull request that had all of `main`: the merge commit has the same
+    # files (the same tree) as the last commit of the branch, which the pull request checked.
+    if: >-
+      ${{ github.event_name == 'pull_request' || !startsWith(github.event.head_commit.message, 'Merge pull request #') || !contains(join(github.event.commits.*.tree_id), format('{0},{0}', github.event.head_commit.tree_id)) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      # No cache: uv downloads the packages faster than the cache restores and saves them.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.7"
-      # The dev group alone holds ruff at the locked version, without the runtime dependencies.
-      - run: uv run --locked --only-group dev ruff check --no-fix .
-      - run: uv run --locked --only-group dev ruff format --check .
-      # `git grep -I` lists text files only, so the PDF figures are skipped.
+          enable-cache: false
+      # The lockfile's torch brings CUDA libraries, which a runner without a GPU never uses. The CPU
+      # build of the same version replaces them. Every other package comes from the lockfile.
+      - name: Install the packages, with torch for CPU
+        run: | # crosgha: ignore[unpinned-package] torch.txt has the locked versions
+          uv export --locked --no-hashes --quiet > "${RUNNER_TEMP}/locked.txt"
+          mapfile -t gpu < <(grep -oE '^(torch|torchvision|triton|cuda-[a-z0-9-]+|nvidia-[a-z0-9-]+)\b' "${RUNNER_TEMP}/locked.txt" | sort -u)
+          uv sync --locked "${gpu[@]/#/--no-install-package=}"
+          grep -E '^(torch|torchvision)==' "${RUNNER_TEMP}/locked.txt" > "${RUNNER_TEMP}/torch.txt"
+          uv pip install --torch-backend cpu -r "${RUNNER_TEMP}/torch.txt"
+      - run: uv run --no-sync ruff check --no-fix .
+      - run: uv run --no-sync ruff format --check .
       - name: Check whitespace, syntax, conflicts, and file endings
         run: |
           uv tool install pre-commit-hooks==6.0.0
-          export PATH="$(uv tool dir --bin):$PATH"
+          PATH="$(uv tool dir --bin):$PATH"
           git grep -Ilz '' | xargs -0 trailing-whitespace-fixer
           git grep -Ilz '' | xargs -0 end-of-file-fixer
           git grep -Ilz '' | xargs -0 check-merge-conflict --assume-in-merge
@@ -39,17 +54,5 @@ jobs:
           git ls-files -z '*.yml' '*.yaml' | xargs -0 check-yaml
           git ls-files -z '*.toml' | xargs -0 check-toml
           git ls-files -z | xargs -0 check-case-conflict
-
-  test:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-        with:
-          version: "0.13.7"
-      - run: uv sync --locked
       - run: uv run --no-sync deptry src
       - run: uv run --no-sync pytest -q -m "not slow"
