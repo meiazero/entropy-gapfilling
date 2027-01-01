@@ -3,8 +3,8 @@ name: ci
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
+  # Also a pull request onto another branch: each merge needs its own green run.
+  pull_request: # crosgha: ignore[broad-trigger]
 
 permissions:
   contents: read
@@ -19,7 +19,7 @@ jobs:
     # Skips the merge of a pull request that had all of `main`: the merge commit has the same
     # files (the same tree) as the last commit of the branch, which the pull request checked.
     if: >-
-      ${{ github.event_name == 'pull_request' || !startsWith(github.event.head_commit.message, 'Merge pull request #') || !contains(join(github.event.commits.*.tree_id), format('{0},{0}', github.event.head_commit.tree_id)) }}
+      ${{ github.event_name == 'pull_request' || github.event.head_commit.committer.username != 'web-flow' || !startsWith(github.event.head_commit.message, 'Merge pull request #') || !contains(join(github.event.commits.*.tree_id), format('{0},{0}', github.event.head_commit.tree_id)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
